@@ -52,6 +52,11 @@ h1{font-size:clamp(34px,6vw,52px);line-height:1.08;margin:14px 0 10px;font-weigh
 .chip{border:2px solid var(--line);background:var(--card);border-radius:99px;padding:8px 14px;min-height:40px;font-size:15px;font-weight:800;color:var(--ink)}
 .chip[aria-pressed=true]{background:var(--sky1);border-color:var(--sky1);color:#fff}
 .chip.f[aria-pressed=true]{background:var(--yellow);border-color:var(--yellow);color:#12306B}
+.chip.g[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.jobs{display:none;padding:10px 12px;border-radius:16px;background:var(--ice);border:2px dashed var(--line)}
+.jobs.on{display:flex}
+.chip.j{background:var(--card)}
+.chip.j[aria-pressed=true]{background:#1E9E74;border-color:#1E9E74;color:#fff}
 .hint{font-size:14px;color:var(--muted);font-weight:700;margin:4px 0 0;min-height:1.6em}
 
 .subj{margin:18px 0 26px;background:var(--card);border:2px solid var(--line);border-radius:22px;overflow:hidden}
@@ -142,6 +147,8 @@ h1{font-size:clamp(34px,6vw,52px);line-height:1.08;margin:14px 0 10px;font-weigh
       <input id="q" type="search" placeholder="과목 이름이나 낱말로 찾기 (예: 우주, 돈, 코딩)" autocomplete="off"></label>
     <div class="row" id="tabs" role="group" aria-label="교과"></div>
     <div class="row" id="fields" role="group" aria-label="관심 분야"></div>
+    <div class="row" id="jobg" role="group" aria-label="직업 분야"></div>
+    <div class="row jobs" id="jobs" role="group" aria-label="직업"></div>
     <p class="hint" id="hint" aria-live="polite"></p>
     <div class="rec" id="rec"></div>
   </div>
@@ -309,6 +316,61 @@ function scoreQuery(raw){
   }
   return {sc,labs,words};
 }
+/* 직업으로 찾기: [분야, 아이콘, [[직업, 한 줄 이유, {과목:점수}], ...]]
+   점수 3 = 꼭 살펴볼 과목(★), 2 = 함께 들으면 좋은 과목, 1 = 알아 두면 도움 되는 과목 */
+const JOBS=[
+['보건·의료','🩺',[
+ ['의사','사람의 몸과 병, 약이 몸에서 하는 일을 이해하려면 생명과학과 화학이 기초예요.',{'생명과학':3,'세포와 물질대사':3,'생물의 유전':3,'화학':3,'미적분Ⅰ':2,'확률과 통계':2,'물질과 에너지':1,'윤리문제 탐구':1,'현대사회와 윤리':1}],
+ ['간호사','몸의 작동 원리를 알고, 환자와 마음을 나누는 힘이 함께 필요해요.',{'생명과학':3,'세포와 물질대사':3,'화학':2,'확률과 통계':2,'현대사회와 윤리':2,'화법과 언어':1,'사회와 문화':1}],
+ ['약사','약은 결국 화학 물질이라 화학 반응과 몸속 물질대사를 함께 알아야 해요.',{'화학':3,'화학 반응의 세계':3,'생명과학':3,'물질과 에너지':2,'세포와 물질대사':2,'미적분Ⅰ':2,'생물의 유전':1}],
+ ['수의사','동물의 몸과 유전, 질병을 다뤄요. 생명과학이 중심이에요.',{'생명과학':3,'생물의 유전':3,'세포와 물질대사':3,'화학':2,'기후변화와 환경생태':1}],
+ ['물리치료사','근육·뼈의 움직임은 생명과학과 물리(힘과 운동)로 설명돼요.',{'생명과학':3,'물리학':3,'세포와 물질대사':2,'역학과 에너지':2,'확률과 통계':1}]]],
+['공학·기술','⚙️',[
+ ['기계·자동차 엔지니어','힘과 운동, 에너지를 계산해 기계를 설계해요. 물리와 미적분이 핵심이에요.',{'물리학':3,'역학과 에너지':3,'미적분Ⅰ':3,'미적분Ⅱ':2,'기하':2,'대수':2,'정보':1}],
+ ['건축가','공간을 그리고 구조를 버티게 하는 일이라 기하와 역학, 도시 공부가 이어져요.',{'기하':3,'도시의 미래 탐구':3,'물리학':2,'역학과 에너지':2,'미적분Ⅰ':2,'수학과 문화':1,'한국지리 탐구':1}],
+ ['반도체·전자 엔지니어','반도체는 전기·자기와 양자 현상, 그리고 물질의 성질로 움직여요.',{'전자기와 양자':3,'물리학':3,'미적분Ⅰ':3,'화학':2,'물질과 에너지':2,'미적분Ⅱ':2,'대수':2}],
+ ['환경공학자','오염 물질을 줄이고 기후위기에 대응하는 기술을 만들어요.',{'기후변화와 환경생태':3,'화학':3,'지구시스템과학':2,'기후변화와 지속가능한 세계':2,'생명과학':2,'미적분Ⅰ':2,'확률과 통계':1}],
+ ['로봇 공학자','움직이는 몸(물리)과 생각하는 머리(프로그래밍·AI)를 함께 만들어요.',{'물리학':3,'정보':3,'역학과 에너지':2,'전자기와 양자':2,'인공지능 기초':2,'미적분Ⅰ':2,'기하':2}]]],
+['AI·SW','💻',[
+ ['소프트웨어 개발자','코딩의 기초는 정보 과목, 논리적으로 생각하는 힘은 수학에서 길러요.',{'정보':3,'소프트웨어와 생활':3,'인공지능 기초':2,'데이터 과학':2,'대수':2,'확률과 통계':2,'인공지능 수학':1}],
+ ['게임 개발자','게임 속 움직임은 기하·물리, 게임을 만드는 힘은 프로그래밍이에요.',{'정보':3,'소프트웨어와 생활':3,'기하':2,'물리학':2,'인공지능 기초':2,'대수':2,'문학과 영상':1}],
+ ['AI 연구원','AI는 데이터를 수학(확률·행렬·최적화)으로 배우는 프로그램이에요.',{'인공지능 기초':3,'인공지능 수학':3,'정보':3,'확률과 통계':3,'미적분Ⅰ':2,'데이터 과학':2,'대수':2,'현대사회와 윤리':1}],
+ ['데이터 과학자','숫자 속에서 의미를 찾는 일이라 통계와 프로그래밍이 두 날개예요.',{'데이터 과학':3,'확률과 통계':3,'인공지능 수학':3,'실용 통계':2,'정보':2,'인공지능 기초':2,'미적분Ⅰ':2}],
+ ['정보보안 전문가','해킹을 막으려면 컴퓨터가 움직이는 원리와 법·윤리를 함께 알아야 해요.',{'정보':3,'소프트웨어와 생활':2,'인공지능 기초':2,'대수':2,'확률과 통계':1,'법과 사회':1,'현대사회와 윤리':1}]]],
+['자연과학','🔭',[
+ ['과학 연구원','궁금한 현상을 실험으로 확인하는 일이에요. 탐구 과목과 기본 과학이 중요해요.',{'융합과학 탐구':3,'물리학':2,'화학':2,'생명과학':2,'지구과학':2,'미적분Ⅰ':2,'확률과 통계':2,'심화 영어':1}],
+ ['기상·기후 과학자','날씨와 기후는 대기와 바다의 움직임, 그리고 많은 데이터로 예측해요.',{'지구과학':3,'지구시스템과학':3,'물리학':2,'미적분Ⅰ':2,'데이터 과학':2,'기후변화와 환경생태':2,'확률과 통계':1}],
+ ['천문학자·우주 연구원','별과 행성을 물리 법칙과 수학으로 계산해요.',{'행성우주과학':3,'지구과학':3,'물리학':3,'미적분Ⅰ':2,'미적분Ⅱ':2,'역학과 에너지':2,'심화 영어':1}],
+ ['식품·화장품 연구원','맛과 향, 피부에 닿는 성분 모두 화학 반응과 생명과학이에요.',{'화학':3,'화학 반응의 세계':3,'생명과학':2,'물질과 에너지':2,'세포와 물질대사':1}]]],
+['경영·경제','📈',[
+ ['창업가·경영자','시장의 흐름을 읽고, 숫자로 판단하고, 사람들과 소통하는 일이에요.',{'경제':3,'경제 수학':2,'금융과 경제생활':2,'확률과 통계':2,'직무 의사소통':2,'데이터 과학':1,'사회와 문화':1}],
+ ['금융 전문가(은행·투자)','이자·환율·투자 수익을 계산하고 경제 흐름을 예측해요.',{'경제':3,'경제 수학':3,'금융과 경제생활':3,'확률과 통계':3,'미적분Ⅰ':2,'대수':2,'데이터 과학':1}],
+ ['회계사·세무사','회사와 사람의 돈을 정확히 기록하고 세금 규칙을 다뤄요.',{'경제 수학':3,'경제':3,'금융과 경제생활':3,'확률과 통계':2,'법과 사회':2,'대수':1}],
+ ['마케터·광고 기획자','사람들의 마음을 데이터로 읽고 매력적인 메시지로 전해요.',{'경제':3,'매체 의사소통':3,'데이터 과학':2,'확률과 통계':2,'사회와 문화':2,'실용 통계':2,'직무 의사소통':1}]]],
+['사회·법','⚖️',[
+ ['변호사·판사','법을 이해하고, 글을 정확히 읽고 논리적으로 말하는 힘이 필요해요.',{'법과 사회':3,'정치':3,'독서와 작문':2,'윤리와 사상':2,'사회문제 탐구':2,'화법과 언어':2,'현대사회와 윤리':1}],
+ ['경찰관','법과 사회 문제를 이해하고 시민을 지키는 일이에요.',{'법과 사회':3,'사회문제 탐구':2,'사회와 문화':2,'정치':2,'현대사회와 윤리':1,'화법과 언어':1}],
+ ['공무원','나라와 지역의 살림을 꾸려요. 정치·법·경제를 두루 알아야 해요.',{'정치':3,'법과 사회':3,'사회와 문화':2,'경제':2,'사회문제 탐구':2,'한국지리 탐구':1}],
+ ['외교관·국제기구 직원','나라 사이의 문제를 영어로 협상하고 해결해요.',{'국제 관계의 이해':3,'정치':3,'심화 영어':3,'영어 발표와 토론':2,'세계사':2,'세계시민과 지리':2,'세계 문화와 영어':1,'경제':1}],
+ ['사회복지사','어려움을 겪는 사람의 삶을 이해하고 함께 해결책을 찾아요.',{'사회와 문화':3,'사회문제 탐구':3,'윤리문제 탐구':2,'현대사회와 윤리':2,'화법과 언어':1,'실용 통계':1}]]],
+['교육·상담','🍎',[
+ ['선생님','가르치고 싶은 과목을 깊게 공부하고, 잘 설명하는 힘을 길러요.',{'화법과 언어':3,'사회와 문화':2,'주제 탐구 독서':2,'독서 토론과 글쓰기':2,'수학과제 탐구':1,'인문학과 윤리':1}],
+ ['상담 심리 전문가','사람의 마음과 행동을 이해하고, 귀 기울여 듣는 일이에요.',{'사회와 문화':3,'윤리와 사상':2,'인문학과 윤리':2,'생명과학':2,'확률과 통계':2,'화법과 언어':2,'윤리문제 탐구':1}]]],
+['인문·미디어','📰',[
+ ['기자·PD','사회 문제를 취재하고 글과 영상으로 정확하게 전해요.',{'매체 의사소통':3,'독서와 작문':3,'문학과 영상':2,'사회문제 탐구':2,'정치':2,'화법과 언어':1,'미디어 영어':1}],
+ ['작가','많이 읽고 많이 쓰는 일이에요. 문학과 작문이 중심이에요.',{'문학':3,'독서와 작문':3,'주제 탐구 독서':2,'문학과 영상':2,'영미 문학 읽기':1,'세계사':1}],
+ ['통역·번역가','두 언어와 두 문화를 모두 깊이 이해해야 해요.',{'심화 영어':3,'심화 영어 독해와 작문':3,'영미 문학 읽기':2,'세계 문화와 영어':2,'영어 발표와 토론':2,'독서와 작문':1,'화법과 언어':1}]]],
+['예술·디자인','🎨',[
+ ['디자이너','형태와 비율, 공간 감각은 기하, 아이디어 표현은 매체 과목에서 길러요.',{'기하':3,'수학과 문화':3,'매체 의사소통':2,'소프트웨어와 생활':2,'문학과 영상':1,'미디어 영어':1}],
+ ['영상 크리에이터','이야기를 기획하고 영상 언어로 표현해요.',{'문학과 영상':3,'매체 의사소통':3,'미디어 영어':2,'소프트웨어와 생활':2,'사회문제 탐구':1,'정보':1}],
+ ['웹툰·웹소설 작가','이야기를 만드는 힘과 장면을 연출하는 감각이 필요해요.',{'문학':3,'문학과 영상':3,'매체 의사소통':2,'독서와 작문':2,'주제 탐구 독서':1}]]],
+['체육·서비스','🏃',[
+ ['운동선수·트레이너','몸이 에너지를 쓰는 원리와 움직임의 물리를 알면 더 잘 훈련할 수 있어요.',{'생명과학':3,'세포와 물질대사':3,'물리학':2,'역학과 에너지':2,'확률과 통계':1,'실생활 영어 회화':1}],
+ ['항공 승무원·호텔리어','세계 여러 나라 사람을 만나는 일이라 영어 소통과 문화 이해가 중요해요.',{'실생활 영어 회화':3,'세계 문화와 영어':3,'여행지리':2,'직무 영어':2,'화법과 언어':2}],
+ ['요리사·셰프','맛의 비밀은 화학 반응, 건강한 음식은 생명과학, 세계 요리는 문화예요.',{'화학':3,'화학 반응의 세계':2,'생명과학':2,'세계 문화와 영어':1,'여행지리':1}]]]
+];
+const JOBX={};JOBS.forEach(([g,ic,js])=>js.forEach(([n,why,m])=>JOBX[n]={g,n,why,m}));
+let curG=null,curJ=null;
 const items=D.map((r,i)=>({i,n:r[0],s:r[1],t:r[2],one:r[3],l:r[4],w:r[5],f:r[6]}));
 const $=id=>document.getElementById(id);
 let curS='전체',curF=null,picked=[];
@@ -317,10 +379,19 @@ const save=()=>{try{localStorage.setItem('gwamok-picked',JSON.stringify(picked))
 
 $('tabs').innerHTML='<span class="lb">교과</span>'+['전체',...SUBJ].map(s=>`<button class="chip" data-s="${s}" aria-pressed="${s===curS}">${s}</button>`).join('');
 $('fields').innerHTML='<span class="lb">관심 분야</span>'+FIELDS.map(f=>`<button class="chip f" data-f="${f}" aria-pressed="false">${f}</button>`).join('');
+$('jobg').innerHTML='<span class="lb">직업으로 찾기</span>'+JOBS.map(([g,ic])=>`<button class="chip g" data-g="${g}" aria-pressed="false">${ic} ${g}</button>`).join('');
+function renderJobs(){
+  document.querySelectorAll('#jobg .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.g===curG));
+  const grp=JOBS.find(x=>x[0]===curG);
+  $('jobs').className='row jobs'+(grp?' on':'');
+  $('jobs').innerHTML=grp?grp[2].map(([n])=>`<button class="chip j" data-j="${n}" aria-pressed="${n===curJ}">${n}</button>`).join(''):'';
+}
 
 function render(){
-  const q=$('q').value.trim();
-  const {sc,labs}=q?scoreQuery(q):{sc:new Map(),labs:[]};
+  const qv=$('q').value.trim();
+  const J=curJ?JOBX[curJ]:null;
+  const q=J?J.n:qv;
+  const {sc,labs}=J?{sc:new Map(Object.entries(J.m)),labs:[]}:(qv?scoreQuery(qv):{sc:new Map(),labs:[]});
   let shown=0,top=0,mid=0;
   $('list').innerHTML=SUBJ.filter(s=>curS==='전체'||s===curS).map(s=>{
     const cols=Object.keys(TYPES).map(t=>{
@@ -340,9 +411,10 @@ function render(){
   const ranked=q?items.filter(x=>(sc.get(x.n)||0)>=2&&(!curF||x.f.includes(curF))&&(curS==='전체'||x.s===curS)).sort((a,b)=>(sc.get(b.n)-sc.get(a.n))||(a.i-b.i)):[];
   if(q&&ranked.length){
     $('rec').className='rec on';
-    $('rec').innerHTML=`<h3>‘${esc(q)}’에 관심 있다면 이 과목부터 살펴보세요</h3><p class="why">${labs.length?`‘${labs.join('’, ‘')}’과 이어지는 과목이에요. `:''}★ 표시는 가장 가까운 과목, 나머지는 함께 들으면 좋은 과목이에요.</p><div class="rl">${ranked.slice(0,9).map(x=>`<button class="rb${sc.get(x.n)>=3?' top':''}" data-i="${x.i}">${x.n}<small>${x.s} · ${x.t} 선택</small></button>`).join('')}</div>`;
+    $('rec').innerHTML=J?`<h3>‘${esc(J.n)}’을 꿈꾼다면 이 과목부터 살펴보세요</h3><p class="why">${esc(J.why)} ★ 표시는 꼭 살펴볼 과목, 나머지는 함께 들으면 좋은 과목이에요. 실제로 필요한 과목은 대학·학과마다 다르니 참고용으로 보세요.</p>`:`<h3>‘${esc(q)}’에 관심 있다면 이 과목부터 살펴보세요</h3><p class="why">${labs.length?`‘${labs.join('’, ‘')}’과 이어지는 과목이에요. `:''}★ 표시는 가장 가까운 과목, 나머지는 함께 들으면 좋은 과목이에요.</p>`;
+    $('rec').innerHTML+=`<div class="rl">${ranked.slice(0,9).map(x=>`<button class="rb${sc.get(x.n)>=3?' top':''}" data-i="${x.i}">${x.n}<small>${x.s} · ${x.t} 선택</small></button>`).join('')}</div>`;
   }else{$('rec').className='rec';$('rec').innerHTML=''}
-  const parts=[];if(curF)parts.push(`‘${curF}’ 분야`);if(q)parts.push(`‘${q}’ 검색`);
+  const parts=[];if(curF)parts.push(`‘${curF}’ 분야`);if(J)parts.push(`‘${J.n}’ 직업`);else if(q)parts.push(`‘${q}’ 검색`);
   let h;
   if(!parts.length)h=`과목 ${shown}개 · 과목을 눌러 설명을 보세요.`;
   else if(q)h=(top+mid)?`${parts.join(' · ')} 결과: ★ 가장 가까운 과목 ${top}개, 함께 보면 좋은 과목 ${mid}개`:`${parts.join(' · ')}과 바로 이어지는 과목을 찾지 못했어요. ‘우주’, ‘돈’, ‘코딩’, ‘의사’, ‘환경’처럼 관심 있는 낱말로 찾아보세요.`;
@@ -374,6 +446,8 @@ document.addEventListener('click',e=>{
   if(e.target===$('dlg'))return close();
   if(!b)return;
   if(b.dataset.s){curS=b.dataset.s;document.querySelectorAll('#tabs .chip').forEach(c=>c.setAttribute('aria-pressed',c===b));render()}
+  else if(b.dataset.g){curG=curG===b.dataset.g?null:b.dataset.g;renderJobs()}
+  else if(b.dataset.j){curJ=curJ===b.dataset.j?null:b.dataset.j;if(curJ)$('q').value='';renderJobs();render();if(curJ)$('rec').scrollIntoView({behavior:'smooth',block:'nearest'})}
   else if(b.dataset.f){curF=curF===b.dataset.f?null:b.dataset.f;document.querySelectorAll('#fields .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.f===curF));render()}
   else if(b.dataset.i){lastBtn=b;open(+b.dataset.i)}
   else if(b.dataset.rm){picked.splice(+b.dataset.rm,1);save();render()}
@@ -381,9 +455,10 @@ document.addEventListener('click',e=>{
   else if(b.id==='dClose'||b.id==='dBack')close();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('dlg').classList.contains('open'))close()});
-$('q').addEventListener('input',render);
-$('q').addEventListener('compositionend',render);
-$('q').addEventListener('keyup',render);
+const onQ=()=>{if(curJ&&$('q').value.trim()){curJ=null;renderJobs()}render()};
+$('q').addEventListener('input',onQ);
+$('q').addEventListener('compositionend',onQ);
+$('q').addEventListener('keyup',onQ);
 
 $('flakes').innerHTML=Array.from({length:26},(_,k)=>{const s=3+(k*7%5);return `<i class="flake" style="left:${(k*37)%100}%;top:${-(k*13%40)}px;width:${s}px;height:${s}px;animation-duration:${7+(k*5%8)}s;animation-delay:-${k*0.7}s"></i>`}).join('');
 render();
